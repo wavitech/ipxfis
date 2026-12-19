@@ -21,7 +21,7 @@
 const SHEETS = {
   FIS: ['ID', 'Nº', 'Modelo', 'Título', 'Obra', 'Ativo', 'Local', 'PIT', 'Início', 'Término', 'Situação', 'Colunas',
         'A', 'R', 'N/A', 'AR', 'Reprovação aberta', 'Fotos', 'Preenchimento', 'Engenheiro', 'Fiscalização', 'Data fiscal',
-        'Criado por', 'Atualizado por', 'Criado em', 'Atualizado em', 'Pasta Drive', 'Excluída', 'JSON', 'Obra (PIT)', 'Local de inspeção', 'Fabricante'],
+        'Criado por', 'Atualizado por', 'Criado em', 'Atualizado em', 'Pasta Drive', 'Excluída', 'JSON', 'Obra (PIT)', 'Local de inspeção', 'Fabricante', 'PDF no Drive', 'PDF gerado em'],
   ITENS: ['ID ficha', 'Nº', 'Modelo', 'Local', 'Item', 'Descrição', 'Método', 'Tolerância', 'Coluna', 'Nome da coluna', 'Resultado', 'Observação do item', 'Atualizado em', 'Obra (PIT)'],
   FOTOS: ['ID foto', 'ID ficha', 'Nº', 'Item', 'Legenda', 'Data da foto', 'Enviada por', 'Enviada em', 'Arquivo Drive', 'Excluída', 'Ordem'],
   LOG: ['Data/hora', 'Usuário', 'Ação', 'ID ficha', 'Nº', 'Detalhe']
@@ -58,7 +58,7 @@ function doPost(e) {
     const role = b.key === p.getProperty('EDIT_KEY') ? 'edit' : b.key === p.getProperty('VIEW_KEY') ? 'view' : '';
     if (!role) throw new Error('Chave inválida.');
     const who = String(b.user || 'sem nome').slice(0, 60);
-    const write = ['upsert', 'photo_up', 'photo_meta', 'photo_del', 'del'];
+    const write = ['upsert', 'photo_up', 'photo_meta', 'photo_del', 'del', 'pdf_up'];
     if (write.indexOf(b.action) >= 0 && role !== 'edit') throw new Error('Esta chave é só de leitura.');
     if (b.action === 'ping') out = {ok: true, role};
     else if (b.action === 'list') out = list_(b.since || 0);
@@ -71,6 +71,7 @@ function doPost(e) {
         else if (b.action === 'photo_meta') out = photoMeta_(b.photo, who);
         else if (b.action === 'photo_del') out = photoDel_(b.id, who);
         else if (b.action === 'del') out = del_(b.id, who);
+        else if (b.action === 'pdf_up') out = pdfUp_(b, who);
         else throw new Error('Ação desconhecida.');
       } finally { lock.releaseLock(); }
     }
@@ -145,6 +146,22 @@ function list_(since) {
 function countPhotos_(fisId) {
   const ps = sh_('FOTOS'), pl = ps.getLastRow(); if (pl < 2) return 0;
   return ps.getRange(2, 2, pl - 1, 9).getValues().filter(r => r[0] === fisId && r[8] !== 'Sim').length;
+}
+/* ---------- PDF da ficha (gerado no aparelho) ---------- */
+function pdfUp_(b, who) {
+  const sh = sh_('FIS'), row = findRow_(sh, b.id);
+  if (!row) throw new Error('Envie a ficha antes do PDF.');
+  const f = JSON.parse(sh.getRange(row, 29).getValue());
+  const folder = folderFor_(f);
+  const name = String(b.name || (f.num + '.pdf')).replace(/[\\/:*?"<>|]/g, '-');
+  const prev = folder.getFiles();
+  while (prev.hasNext()) { const x = prev.next(); if (x.getMimeType() === 'application/pdf' && x.getName().indexOf(f.num) === 0) x.setTrashed(true); }
+  const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(String(b.data).split(',').pop()), 'application/pdf', name));
+  f.pdfUrl = file.getUrl(); f.pdfAt = b.at || f.updated; f.srv = Date.now();
+  sh.getRange(row, 29).setValue(JSON.stringify(f));
+  sh.getRange(row, 33, 1, 2).setValues([[f.pdfUrl, new Date()]]);
+  log_(who, 'PDF salvo no Drive', f, name);
+  return {ok: true, url: f.pdfUrl, srv: f.srv};
 }
 function photoUp_(p, who) {
   const ps = sh_('FOTOS'); if (findRow_(ps, p.id)) return photoMeta_(p, who);

@@ -1,5 +1,5 @@
 /* IPX FIS – app offline de Fichas de Inspeção de Serviço. by WGNR */
-const APP_VER = '3.1'; /* 3 = três obras · .1 = hora por coluna */
+const APP_VER = '3.2'; /* 3 = três obras · .1 = hora por coluna · .2 = PDF no aparelho e no Drive */
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
@@ -290,11 +290,14 @@ async function edit(id) {
   <section class="sec"><h3><span>7</span> Finalizar</h3>
     <div class="row">
       <label class="f" style="width:170px">Situação<select data-k="status"><option ${R.status === 'Rascunho' ? 'selected' : ''}>Rascunho</option><option ${R.status === 'Concluída' ? 'selected' : ''}>Concluída</option></select></label>
-      <button class="btn k" id="prt">🖨 Imprimir / PDF</button>
+      <button class="btn k" id="prt">🖨 Imprimir</button>
+      <button class="btn k" id="pdfDl">📄 Baixar PDF</button>
+      ${CFG.srv && !RO() ? '<button class="btn p" id="pdfDr">☁ Salvar PDF no Drive</button>' : ''}
       <button class="btn" id="dup">Duplicar</button>
       <button class="btn d" id="delf">Excluir</button>
     </div>
-    <p class="hint">No celular: Imprimir → "Salvar como PDF". O PDF sai em A4 deitado, no layout da FIS, com o relatório fotográfico.</p>
+    <p class="hint" id="pdfSt"></p>
+    <p class="hint">"Baixar PDF" gera o arquivo no próprio aparelho (funciona sem internet): A4 deitado, no layout da FIS, com o relatório fotográfico.${CFG.srv ? ' Ficha <b>Concluída</b> vai sozinha para o Drive, na pasta da ficha, e é atualizada quando você mexe nela.' : ''}</p>
   </section>`;
   view.querySelectorAll('[data-k]').forEach(e => e.addEventListener('input', () => { R[e.dataset.k] = e.value; save(); }));
   drawPitBox();
@@ -304,6 +307,9 @@ async function edit(id) {
   $('#cam').onchange = e => addPhotos(e.target.files, e.target);
   $('#gal').onchange = e => addPhotos(e.target.files, e.target);
   $('#prt').onclick = () => printFis(R.id);
+  $('#pdfDl').onclick = downloadPdf;
+  if ($('#pdfDr')) $('#pdfDr').onclick = async () => { R.pdfNow = true; await save(true); syncSoon(); toast(navigator.onLine ? 'Gerando o PDF e enviando ao Drive…' : 'Sem internet: o PDF vai para o Drive assim que conectar.'); drawPdfSt(); };
+  drawPdfSt();
   $('#dup').onclick = dup; $('#delf').onclick = delFis;
   drawCols(); drawBar(); drawCks(); drawPhotos(); drawSigs();
   if (RO()) { view.classList.add('ro'); view.querySelectorAll('input,select,textarea').forEach(e => e.disabled = true);
@@ -454,6 +460,31 @@ function delFis() {
   m.querySelector('#yes').onclick = async () => { for (const p of await photosOf(R.id)) await del('photos', p.id); await del('fis', R.id); await tomb('fis', R.id); closeModal(); toast('Ficha excluída.'); home(); };
 }
 
+/* ---------- PDF (gerado no aparelho) ---------- */
+let LOGO = null;
+async function makePdf(id) {
+  const r = await get('fis', id), f = formOf(r.code); let ps = await photosOf(id);
+  if (ps.some(p => !p.blob) && CFG.srv && navigator.onLine) { for (const p of ps) if (!p.blob) await fetchPhoto(p.id); ps = await photosOf(id); }
+  const photos = [];
+  for (const p of ps) { const bytes = p.blob ? new Uint8Array(await p.blob.arrayBuffer()) : null; photos.push(Object.assign({}, p, {blob: null, bytes, png: !!bytes && bytes[0] === 0x89})); }
+  if (!LOGO) LOGO = new Uint8Array(await (await fetch('logo.png')).arrayBuffer());
+  return new Blob([await buildFisPdf(r, f, photos, {logo: LOGO, ver: APP_VER})], {type: 'application/pdf'});
+}
+const pdfName = r => (r.num + ' – ' + (r.local || formOf(r.code).title)).replace(/[\\/:*?"<>|]/g, '-').slice(0, 90) + '.pdf';
+async function downloadPdf() {
+  const b = $('#pdfDl'); b.disabled = true; b.textContent = 'Gerando…';
+  try { await save(true); const blob = await makePdf(R.id), u = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = u; a.download = pdfName(R); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); toast('PDF gerado.'); }
+  catch (e) { toast('Não consegui gerar o PDF: ' + (e.message || e)); }
+  if (b.isConnected) { b.disabled = false; b.textContent = '📄 Baixar PDF'; }
+}
+function drawPdfSt() {
+  const el = $('#pdfSt'); if (!el || !R) return;
+  const when = R.pdfAt ? new Date(R.pdfAt).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '';
+  el.innerHTML = R.pdfUrl ? `☁ <a href="${esc(R.pdfUrl)}" target="_blank" rel="noopener">Abrir o PDF no Drive</a> · versão de ${when}${(R.pdfAt || 0) < R.updated ? ' · <b>desatualizado</b>, ' + (R.status === 'Concluída' || R.pdfNow ? 'será gerado de novo' : 'toque em "Salvar PDF no Drive"') : ''}`
+    : R.pdfNow ? '☁ PDF na fila para o Drive.' : '';
+}
+
 /* ---------- impressão no layout oficial ---------- */
 async function printFis(id) {
   await save(true);
@@ -601,7 +632,7 @@ async function sync() {
       for (const id of [...t.fis]) { await api('del', {id}); t.fis.splice(t.fis.indexOf(id), 1); await put('kv', t, 'tomb'); }
       for (const f of (await getAll('fis')).filter(x => x.dirty)) {
         const fm = formOf(f.code) || {title: '', items: []}, u = f.updated;
-        const {dirty, ...clean} = f;
+        const {dirty, pdfNow, ...clean} = f;
         await api('upsert', {fis: Object.assign({}, clean, {ob: obOf(f), obraNome: OB(obOf(f)).nome, title: fm.title, items: fm.items, createdBy: f.createdBy || CFG.user})});
         const cur = await get('fis', f.id); if (cur && cur.updated === u) { cur.dirty = false; await put('fis', cur); }
       }
@@ -613,6 +644,16 @@ async function sync() {
       for (const p of (await getAll('photos')).filter(x => x.up && x.metaDirty)) {
         await api('photo_meta', {photo: {id: p.id, item: p.item, caption: p.caption, ord: p.ord}});
         const cur = await get('photos', p.id); if (cur) { cur.metaDirty = false; await put('photos', cur); }
+      }
+      /* PDF no Drive: ficha concluída (ou pedida) que mudou desde o último PDF; espera 30 s sem edição */
+      for (const f of (await getAll('fis')).filter(x => !x.dirty && !x.deleted && (x.pdfAt || 0) < x.updated && (x.pdfNow || (x.status === 'Concluída' && Date.now() - x.updated > 30000)))) {
+        if ((await photosOf(f.id)).some(p => p.blob && !p.up)) continue;
+        try { const blob = await makePdf(f.id);
+          const j = await api('pdf_up', {id: f.id, at: f.updated, name: pdfName(f), data: await b64(blob)});
+          const cur = await get('fis', f.id);
+          if (cur) { cur.pdfAt = f.updated; cur.pdfUrl = j.url; cur.pdfNow = false; if (j.srv) cur.srv = j.srv; await put('fis', cur); }
+          if (R && R.id === f.id) { R.pdfAt = f.updated; R.pdfUrl = j.url; R.pdfNow = false; if (j.srv) R.srv = j.srv; drawPdfSt(); }
+        } catch (e) { lastErr = 'PDF ' + f.num + ': ' + (e.message || e); }
       }
     }
     const j = await api('list', {since: Math.max(0, (CFG.lastPull || 0) - 120000)});

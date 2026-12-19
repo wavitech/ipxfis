@@ -1,0 +1,40 @@
+IPX FIS – app offline de Fichas de Inspeção de Serviço (by WGNR)
+
+COMO PUBLICAR (GitHub Pages – grátis):
+1. No GitHub (conta wgnrsrf), crie um repositório novo, com o nome: ipxfis (público).
+2. Envie TODOS os arquivos desta pasta (Add file > Upload files), mantendo a pasta icons.
+3. Settings > Pages > Branch: main / (root) > Save.
+4. Em 1-2 minutos o app fica em: https://wgnrsrf.github.io/ipxfis/
+
+COMO INSTALAR NO CELULAR:
+- Android (Chrome): abra o endereço > menu ⋮ > "Instalar app".
+- iPhone (Safari): abra o endereço > Compartilhar > "Adicionar à Tela de Início".
+- Abra uma vez com internet. Depois funciona sem internet.
+
+IMPORTANTE:
+- As fichas e fotos ficam guardadas NO APARELHO. Faça backup em Configurações (⚙) > Exportar backup.
+- Para imprimir/PDF: dentro da ficha > Imprimir / PDF > "Salvar como PDF" (A4 deitado).
+- Para mudar um modelo de FIS: edite o arquivo forms.js (itens, revisão, data).
+- Ao atualizar o app, troque a versão (ex.: "ipxfis-v3" por "ipxfis-v4") no sw.js para os celulares pegarem a versão nova.
+
+=== VERSÃO 3 OBRAS (dez/2026) ===
+- Botões no topo: Todas as obras / Acesso KM 180 / Viaduto KM 171 / Passarela São Luís.
+- 33 modelos de FIS (IPX-SGQ-PO.04). Ao criar, aparecem primeiro os modelos que o PIT da obra pede.
+- Numeração por obra: ACE-FIS.04-004, VIA-FIS.13.01-001, PAS-FIS.14-001.
+  As fichas antigas continuam no Acesso, com o número que já tinham.
+- "Item do PIT" já vem preenchido. Toque em "O que o PIT pede com este modelo" para marcar ou desmarcar itens.
+  "EM" = item do PIT da estrutura metálica (500030 / 500026).
+- FIS.13.01/13.02/13.03/14 têm "Local da inspeção" (Fábrica/Campo) e "Fabricante", que saem impressos na FIS.
+- Configurações: engenheiro e fiscal padrão de cada obra.
+- GitHub: substitua TODOS os arquivos (inclui o novo obras.js).
+- Google: cole o novo Code.gs, execute "setup" de novo e publique uma nova versão da implantação.
+  O endereço /exec continua o mesmo. As fotos passam a ir para uma subpasta por obra.
+
+=== v3.2 – PDF no aparelho e no Google Drive ===
+- "Baixar PDF": gera o PDF da FIS no próprio celular/notebook, mesmo sem internet (A4 deitado, layout da FIS + relatório fotográfico).
+- Com a sincronização ligada, a ficha CONCLUÍDA vai sozinha para o Drive, na mesma pasta das fotos (Obra › Nº da ficha).
+  Se você mexer na ficha depois (ex.: assinatura do fiscal), o PDF é refeito e o antigo vai para a lixeira do Drive.
+- "Salvar PDF no Drive": manda na hora, mesmo que a ficha ainda seja rascunho.
+- Na planilha (aba FIS) aparecem as colunas "PDF no Drive" (link) e "PDF gerado em".
+- GitHub: suba também a pasta lib (pdf-lib.min.js) e o arquivo pdfgen.js.
+- Google: cole o novo Code.gs, execute "setup" e publique Nova versão da implantação (mesmo endereço /exec).
