@@ -1,0 +1,33 @@
+IPX FIS – LIGAR A EQUIPE NO GOOGLE (Planilha + Drive)
+
+Faça UMA vez, com a conta Google da OBRA/EMPRESA (não use conta pessoal):
+
+1. Abra sheets.google.com e crie uma planilha em branco. Nome: "IPX FIS – Base".
+2. Menu Extensões > Apps Script. Apague o que estiver escrito e cole TODO o conteúdo do arquivo
+   servidor/Code.gs (está nesta pasta). Clique no disquete (Salvar).
+3. Na barra de cima, escolha a função "setup" e clique em Executar. O Google pede autorização:
+   Revisar permissões > escolha a conta > Avançado > Acessar (não seguro) > Permitir.
+4. Abaixo aparece o "Registro de execução" com:
+      CHAVE DE EDIÇÃO  (ED-xxxx)  -> passe para quem PREENCHE fichas
+      CHAVE DE LEITURA (LE-xxxx)  -> passe para quem SÓ OLHA (engenheiro, gerente, fiscal)
+   Anote as duas. (Se perder: Configurações do projeto > Propriedades do script.)
+5. Botão azul Implantar > Nova implantação > engrenagem > "App da Web".
+      Executar como: Eu
+      Quem pode acessar: Qualquer pessoa
+   Implantar. Copie o "URL do app da Web" (termina em /exec).
+6. No app IPX FIS: ⚙ > Sincronização com a equipe:
+      Endereço do servidor = o URL /exec
+      Chave = ED-... (ou LE-...)
+      Seu nome
+   Conectar e sincronizar.
+
+O QUE ACONTECE DEPOIS:
+- No campo sem internet: tudo salva no celular e fica "⏳ não enviada".
+- Pegou internet: o app envia sozinho (fichas, fotos, assinaturas) e baixa as fichas da equipe.
+- Planilha: aba FIS (uma linha por ficha), ITENS (cada item marcado), FOTOS (link do Drive) e LOG
+  (quem criou/editou/excluiu e quando) = rastreabilidade.
+- Drive: pasta "IPX FIS – Fotos" com uma subpasta por ficha.
+- Chave de leitura: vê lista, painel, fotos e imprime o PDF, mas não altera nada.
+
+SE MUDAR O Code.gs: Implantar > Gerenciar implantações > lápis > Versão: Nova versão > Implantar
+(o endereço /exec continua o mesmo).
