@@ -153,3 +153,6 @@ i.hp{background:var(--nob);color:var(--no)}i.wp{background:var(--nab);color:var(
 .ft b{color:var(--ink)}
 main{padding-bottom:16px}
 @media print{.ft,.wg{display:none}}
+.bar .bt{flex:1 1 auto;min-width:0}
+.bar .bt b,.bar .bt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wg{flex:0 0 auto}

@@ -1,5 +1,5 @@
 /* IPX FIS – app offline de Fichas de Inspeção de Serviço. by WGNR */
-const APP_VER = '3.2'; /* 3 = três obras · .1 = hora por coluna · .2 = PDF no aparelho e no Drive */
+const APP_VER = '3.3'; /* 3 = três obras · .1 = hora por coluna · .2 = PDF no aparelho e no Drive · .3 = link de acesso e correção do limite de 50 mil caracteres */
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
@@ -444,7 +444,7 @@ function signPad(k) {
   m.querySelector('#clr').onclick = () => { g.clearRect(0, 0, c.width, c.height); used = false; };
   m.querySelector('#cn').onclick = closeModal;
   m.querySelector('#ok').onclick = () => { if (!used) { toast('Assine antes de salvar.'); return; }
-    R.sig[k].img = c.toDataURL('image/png'); if (!R.sig[k].data) R.sig[k].data = today(); save(true); closeModal(); drawSigs(); };
+    R.sig[k].img = sigSmall(c); if (!R.sig[k].data) R.sig[k].data = today(); save(true); closeModal(); drawSigs(); };
 }
 
 /* ---------- duplicar / excluir ---------- */
@@ -546,14 +546,18 @@ async function settings() {
     </div><button class="btn p" id="cSave" style="margin-top:10px">Salvar padrões</button>
     <p class="hint">Cada obra tem seu engenheiro e fiscal. Troque a obra acima para editar os padrões dela.</p></section>
   <section class="sec"><h3>Sincronização com a equipe (Google)</h3>
-    <p class="hint">Cole o endereço do servidor (termina em /exec) e a chave que o responsável passou. Chave ED- = preencher; chave LE- = só ver.</p>
+    <p class="hint">Jeito mais fácil: abra o <b>link de acesso</b> que alguém da equipe mandou (WhatsApp/e-mail) ou cole ele aqui. O app preenche endereço e chave sozinho; você só põe o seu nome. Depois de conectado, o aparelho guarda tudo.</p>
+    <label class="f">Link de acesso<input type="text" id="sAcc" placeholder="Cole aqui o link https://wgnrsrf.github.io/ipxfis/#acesso=…" autocomplete="off"></label>
+    <details class="pd" style="margin-top:8px"><summary><b>Endereço e chave</b> <small>preenchidos pelo link; chave ED- = preencher, LE- = só ver</small></summary>
     <div class="grid2">
-      <label class="f">Endereço do servidor<input type="text" id="sSrv" value="${esc(CFG.srv)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
-      <label class="f">Chave<input type="text" id="sKey" value="${esc(CFG.key)}" placeholder="ED-XXXXXXXX ou LE-XXXXXXXX"></label>
-      <label class="f">Seu nome (aparece no histórico)<input type="text" id="sUser" value="${esc(CFG.user || CFG.prep)}"></label>
-    </div>
+      <label class="f">Endereço do servidor<input type="text" id="sSrv" value="${esc(pendAcc ? pendAcc.s : CFG.srv)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
+      <label class="f">Chave<input type="text" id="sKey" value="${esc(pendAcc ? pendAcc.k : CFG.key)}" placeholder="ED-XXXXXXXX ou LE-XXXXXXXX"></label>
+    </div></details>
+    <label class="f" style="margin-top:8px">Seu nome (aparece no histórico)<input type="text" id="sUser" value="${esc(CFG.user || CFG.prep)}"></label>
     <div class="row" style="margin-top:10px"><button class="btn p" id="sGo">Conectar e sincronizar</button><button class="btn" id="sOff">Desconectar</button></div>
-    <p class="hint" id="sInfo">${CFG.srv ? 'Conectado como ' + (CFG.role === 'view' ? 'leitura' : 'edição') + (CFG.lastSync ? ' · última sincronização ' + new Date(CFG.lastSync).toLocaleString('pt-BR') : '') : 'Não conectado: as fichas ficam só neste aparelho.'}</p></section>
+    ${CFG.srv && CFG.role !== 'view' ? `<div class="row" style="margin-top:10px"><button class="btn" id="shEd">📲 Link para quem preenche</button><button class="btn" id="shLe">👁 Link só leitura</button></div>
+    <p class="hint">Mande o link pelo WhatsApp só para a equipe: quem tem o link entra no sistema.</p>` : ''}
+    <p class="hint" id="sInfo">${pendAcc ? 'Link de acesso recebido. Confira o seu nome e toque em <b>Conectar e sincronizar</b>.' : CFG.srv ? 'Conectado como ' + (CFG.role === 'view' ? 'leitura' : 'edição') + (CFG.lastSync ? ' · última sincronização ' + new Date(CFG.lastSync).toLocaleString('pt-BR') : '') : 'Não conectado: as fichas ficam só neste aparelho.'}</p></section>
   <section class="sec"><h3>Backup</h3>
     <p class="hint">Tudo fica guardado só neste aparelho. Faça backup com frequência e guarde o arquivo no computador ou no SharePoint.</p>
     <div class="row"><button class="btn k" id="bExp">Exportar backup (.json)</button><label class="btn">Importar backup<input type="file" accept=".json,application/json" id="bImp" hidden></label></div>
@@ -572,13 +576,38 @@ async function settings() {
     if (!key || !user) { $('#sInfo').textContent = 'Preencha a chave e o seu nome.'; return; }
     $('#sInfo').textContent = 'Testando…'; const old = {srv: CFG.srv, key: CFG.key, user: CFG.user};
     Object.assign(CFG, {srv, key, user});
-    try { const j = await api('ping', {}); if (old.srv !== srv || old.key !== key) CFG.lastPull = 0; CFG.role = j.role; await saveCfg();
+    try { const j = await api('ping', {}); if (old.srv !== srv || old.key !== key) CFG.lastPull = 0; CFG.role = j.role; pendAcc = null; await saveCfg();
       $('#sInfo').textContent = 'Conectado (' + (j.role === 'view' ? 'somente leitura' : 'edição') + '). Sincronizando…'; await sync(); $('#sInfo').textContent = lastErr ? 'Erro: ' + lastErr : 'Tudo sincronizado.'; }
     catch (e) { Object.assign(CFG, old); $('#sInfo').textContent = 'Não conectou: ' + (e.message || e); }
   };
+  const accIn = () => { const j = parseAcc($('#sAcc').value); if (!j) return; $('#sSrv').value = j.s; $('#sKey').value = j.k; $('#sInfo').innerHTML = 'Link reconhecido. Confira o seu nome e toque em <b>Conectar e sincronizar</b>.'; };
+  $('#sAcc').oninput = accIn; $('#sAcc').onpaste = () => setTimeout(accIn, 0);
+  const share = async ro => { try { const j = await api('keys', {}); const key = ro ? j.view : j.edit, url = accLink(CFG.srv, key);
+      const msg = `IPX FIS (Qualidade Impax) – acesso ${ro ? 'SÓ LEITURA' : 'para PREENCHER'}:\n${url}\n\nAbra o link no celular, coloque seu nome e toque em "Conectar e sincronizar". Depois instale: menu › Adicionar à tela inicial.`;
+      modal(`<h3>${ro ? 'Link só leitura' : 'Link para quem preenche'}</h3><p class="hint">Envie só para a equipe.</p><textarea id="lnk" rows="4" style="width:100%" readonly>${esc(url)}</textarea>
+        <div class="row" style="margin-top:10px"><a class="btn p" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a><button class="btn" id="cp">Copiar</button><button class="btn" id="cn">Fechar</button></div>`);
+      $('#cp').onclick = async () => { try { await navigator.clipboard.writeText(msg); toast('Copiado.'); } catch (e) { $('#lnk').select(); toast('Selecione e copie.'); } };
+      $('#cn').onclick = closeModal;
+    } catch (e) { toast('Não consegui gerar o link: ' + (e.message || e) + ' (atualize o Code.gs).'); } };
+  if ($('#shEd')) { $('#shEd').onclick = () => share(false); $('#shLe').onclick = () => share(true); }
   $('#sOff').onclick = async () => { Object.assign(CFG, {srv: '', key: '', role: '', lastPull: 0}); await saveCfg(); showSync(); settings(); };
   $('#bExp').onclick = exportAll; $('#bImp').onchange = e => importAll(e.target.files[0]);
 }
+/* assinatura em tamanho de impressão (máx. 480 px): fica leve para a planilha e para o PDF */
+function sigSmall(src) {
+  const w = src.width, h = src.height, k = Math.min(1, 480 / w), o = document.createElement('canvas');
+  o.width = Math.round(w * k); o.height = Math.round(h * k); o.getContext('2d').drawImage(src, 0, 0, o.width, o.height);
+  return o.toDataURL('image/png');
+}
+const sigFix = img => new Promise(res => { if (!img || img.length < 20000) return res(img); const im = new Image();
+  im.onload = () => { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); res(sigSmall(c)); };
+  im.onerror = () => res(img); im.src = img; });
+/* ---------- link de acesso (endereço + chave num link só) ---------- */
+const APP_URL = /github\.io/.test(location.host) ? location.origin + location.pathname : 'https://wgnrsrf.github.io/ipxfis/';
+const accLink = (srv, key) => APP_URL + '#acesso=' + btoa(unescape(encodeURIComponent(JSON.stringify({s: srv, k: key})))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function parseAcc(txt) { const m = String(txt || '').match(/acesso=([A-Za-z0-9_-]+)/); if (!m) return null;
+  try { const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); return j.s && j.k ? j : null; } catch (e) { return null; } }
+let pendAcc = null;
 const b64 = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 async function exportAll() {
   toast('Gerando backup…');
@@ -632,6 +661,7 @@ async function sync() {
       for (const id of [...t.fis]) { await api('del', {id}); t.fis.splice(t.fis.indexOf(id), 1); await put('kv', t, 'tomb'); }
       for (const f of (await getAll('fis')).filter(x => x.dirty)) {
         const fm = formOf(f.code) || {title: '', items: []}, u = f.updated;
+        for (const k of ['prep', 'eng', 'fisc']) if (f.sig && f.sig[k] && f.sig[k].img && f.sig[k].img.length >= 20000) { f.sig[k].img = await sigFix(f.sig[k].img); await put('fis', f); }
         const {dirty, pdfNow, ...clean} = f;
         await api('upsert', {fis: Object.assign({}, clean, {ob: obOf(f), obraNome: OB(obOf(f)).nome, title: fm.title, items: fm.items, createdBy: f.createdBy || CFG.user})});
         const cur = await get('fis', f.id); if (cur && cur.updated === u) { cur.dirty = false; await put('fis', cur); }
@@ -690,6 +720,7 @@ setInterval(() => { if (!document.hidden) sync(); }, 120000);
 /* ---------- início ---------- */
 $('#cfgBtn').onclick = settings;
 (async () => {
+  pendAcc = parseAcc(location.hash); if (pendAcc) history.replaceState(null, '', location.pathname + location.search);
   ['verTop', 'verFt'].forEach(id => { const e = document.getElementById(id); if (e) e.textContent = 'v' + APP_VER; });
   try { DB = await open(); const c = await get('kv', 'cfg');
     if (c) { CFG = Object.assign(CFG, c);
@@ -700,7 +731,7 @@ $('#cfgBtn').onclick = settings;
     else await saveCfg(); }
   catch (e) { view.innerHTML = '<p class="empty">Este navegador bloqueou o armazenamento local. Abra pelo Chrome ou Safari, fora da navegação anônima.</p>'; return; }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-  home(); sync();
+  if (pendAcc) settings(); else home(); sync();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 })();

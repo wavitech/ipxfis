@@ -38,3 +38,11 @@ IMPORTANTE:
 - Na planilha (aba FIS) aparecem as colunas "PDF no Drive" (link) e "PDF gerado em".
 - GitHub: suba também a pasta lib (pdf-lib.min.js) e o arquivo pdfgen.js.
 - Google: cole o novo Code.gs, execute "setup" e publique Nova versão da implantação (mesmo endereço /exec).
+
+=== v3.3 – link de acesso + correção do erro "limite de 50000 caracteres" ===
+- Erro corrigido: a assinatura feita no dedo era salva muito grande e estourava a célula da planilha.
+  Agora a assinatura é salva leve, e o servidor divide a ficha em várias células (colunas JSON 2…10).
+- Link de acesso: em Configurações (conectado com chave ED-), toque em "Link para quem preenche" ou "Link só leitura" e mande pelo WhatsApp.
+  Quem abre o link já entra com endereço e chave preenchidos: só põe o nome e toca "Conectar e sincronizar".
+  Também dá para colar o link no campo "Link de acesso".
+- Google: cole o novo Code.gs, execute "setup" e publique Nova versão da implantação (mesmo endereço /exec).

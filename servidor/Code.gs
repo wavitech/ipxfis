@@ -21,7 +21,7 @@
 const SHEETS = {
   FIS: ['ID', 'Nº', 'Modelo', 'Título', 'Obra', 'Ativo', 'Local', 'PIT', 'Início', 'Término', 'Situação', 'Colunas',
         'A', 'R', 'N/A', 'AR', 'Reprovação aberta', 'Fotos', 'Preenchimento', 'Engenheiro', 'Fiscalização', 'Data fiscal',
-        'Criado por', 'Atualizado por', 'Criado em', 'Atualizado em', 'Pasta Drive', 'Excluída', 'JSON', 'Obra (PIT)', 'Local de inspeção', 'Fabricante', 'PDF no Drive', 'PDF gerado em'],
+        'Criado por', 'Atualizado por', 'Criado em', 'Atualizado em', 'Pasta Drive', 'Excluída', 'JSON', 'Obra (PIT)', 'Local de inspeção', 'Fabricante', 'PDF no Drive', 'PDF gerado em', 'JSON 2', 'JSON 3', 'JSON 4', 'JSON 5', 'JSON 6', 'JSON 7', 'JSON 8', 'JSON 9', 'JSON 10'],
   ITENS: ['ID ficha', 'Nº', 'Modelo', 'Local', 'Item', 'Descrição', 'Método', 'Tolerância', 'Coluna', 'Nome da coluna', 'Resultado', 'Observação do item', 'Atualizado em', 'Obra (PIT)'],
   FOTOS: ['ID foto', 'ID ficha', 'Nº', 'Item', 'Legenda', 'Data da foto', 'Enviada por', 'Enviada em', 'Arquivo Drive', 'Excluída', 'Ordem'],
   LOG: ['Data/hora', 'Usuário', 'Ação', 'ID ficha', 'Nº', 'Detalhe']
@@ -61,6 +61,7 @@ function doPost(e) {
     const write = ['upsert', 'photo_up', 'photo_meta', 'photo_del', 'del', 'pdf_up'];
     if (write.indexOf(b.action) >= 0 && role !== 'edit') throw new Error('Esta chave é só de leitura.');
     if (b.action === 'ping') out = {ok: true, role};
+    else if (b.action === 'keys') { if (role !== 'edit') throw new Error('Só quem tem chave de edição pode gerar links.'); out = {ok: true, edit: p.getProperty('EDIT_KEY'), view: p.getProperty('VIEW_KEY')}; }
     else if (b.action === 'list') out = list_(b.since || 0);
     else if (b.action === 'photo_get') out = photoGet_(b.id);
     else {
@@ -95,12 +96,25 @@ function folderFor_(f) {
   return sub(f.num + ' – ' + (f.local || f.ativo || '').slice(0, 60), base);
 }
 
+/* ---------- JSON da ficha em várias células (limite do Sheets: 50.000 caracteres por célula) ---------- */
+const JX = 35, JN = 9, JC = 45000;
+function slim_(f) { const o = Object.assign({}, f); delete o.items; return o; }
+function joinJson_(first, more) { return (first || '{}') + more.map(v => String(v || '')).filter(String).map(v => v.charAt(0) === '~' ? v.slice(1) : v).join(''); }
+function readJson_(sh, row) { return JSON.parse(joinJson_(sh.getRange(row, 29).getValue(), sh.getRange(row, JX, 1, JN).getValues()[0])); }
+function writeJson_(sh, row, f) {
+  const s = JSON.stringify(slim_(f)), parts = [];
+  for (let i = 0; i < s.length; i += JC) parts.push(s.slice(i, i + JC));
+  if (parts.length > 1 + JN) throw new Error('Ficha grande demais para a planilha (' + Math.round(s.length / 1000) + ' mil caracteres).');
+  sh.getRange(row, 29).setValue(parts[0]);
+  sh.getRange(row, JX, 1, JN).setValues([Array.from({length: JN}, (_, i) => parts[i + 1] ? '~' + parts[i + 1] : '')]);
+}
+
 /* ---------- fichas ---------- */
 function upsert_(f, who) {
   if (!f || !f.id) throw new Error('Ficha sem ID.');
   const sh = sh_('FIS'), row = findRow_(sh, f.id);
   let prev = null;
-  if (row) { prev = JSON.parse(sh.getRange(row, 29).getValue() || '{}'); if ((prev.updated || 0) > (f.updated || 0)) return {ok: true, skipped: true, fis: prev}; }
+  if (row) { prev = readJson_(sh, row); if ((prev.updated || 0) > (f.updated || 0)) return {ok: true, skipped: true, fis: prev}; }
   const c = {A: 0, R: 0, 'N/A': 0, AR: 0}; let open = false;
   (f.res || []).forEach(r => { const s = r.slice(0, f.ncol); s.forEach(v => { if (c[v] != null) c[v]++; }); if (s.indexOf('R') >= 0 && s.indexOf('AR') < 0) open = true; });
   f.srv = Date.now();
@@ -110,8 +124,9 @@ function upsert_(f, who) {
   const folder = row ? sh.getRange(row, 27).getValue() : folderFor_(f).getUrl();
   const vals = [f.id, f.num, f.code, f.title || '', f.obra, f.ativo, f.local, f.pit, d_(f.inicio), d_(f.termino), f.status, f.ncol,
     c.A, c.R, c['N/A'], c.AR, open ? 'Sim' : 'Não', nFotos, f.sig.prep.nome, f.sig.eng.nome, f.sig.fisc.nome, d_(f.sig.fisc.data),
-    f.createdBy, who, fmt_(f.created), fmt_(f.updated), folder, f.deleted ? 'Sim' : '', JSON.stringify(f), f.obraNome || '', f.li || '', f.fab || ''];
+    f.createdBy, who, fmt_(f.created), fmt_(f.updated), folder, f.deleted ? 'Sim' : '', '', f.obraNome || '', f.li || '', f.fab || ''];
   if (row) sh.getRange(row, 1, 1, vals.length).setValues([vals]); else sh.appendRow(vals);
+  writeJson_(sh, row || sh.getLastRow(), f);
   writeItems_(f);
   log_(who, row ? 'Editou' : 'Criou', f, f.status);
   return {ok: true, srv: f.srv};
@@ -129,13 +144,14 @@ function writeItems_(f) {
 }
 function del_(id, who) {
   const sh = sh_('FIS'), row = findRow_(sh, id); if (!row) return {ok: true};
-  const f = JSON.parse(sh.getRange(row, 29).getValue()); f.deleted = true; f.updated = Date.now(); f.srv = Date.now();
-  sh.getRange(row, 28, 1, 2).setValues([['Sim', JSON.stringify(f)]]); writeItems_(f); log_(who, 'Excluiu', f, '');
+  const f = readJson_(sh, row); f.deleted = true; f.updated = Date.now(); f.srv = Date.now();
+  sh.getRange(row, 28).setValue('Sim'); writeJson_(sh, row, f); writeItems_(f); log_(who, 'Excluiu', f, '');
   return {ok: true};
 }
 function list_(since) {
   const sh = sh_('FIS'), last = sh.getLastRow(), fis = [];
-  if (last > 1) sh.getRange(2, 29, last - 1, 1).getValues().forEach(r => { if (!r[0]) return; const f = JSON.parse(r[0]); if ((f.srv || 0) > since) fis.push(f); });
+  if (last > 1) sh.getRange(2, 29, last - 1, JX + JN - 29).getValues().forEach(r => { if (!r[0]) return;
+    try { const f = JSON.parse(joinJson_(r[0], r.slice(JX - 29))); if ((f.srv || 0) > since) fis.push(f); } catch (e) {} });
   const ps = sh_('FOTOS'), pl = ps.getLastRow(), photos = [];
   if (pl > 1) ps.getRange(2, 1, pl - 1, 11).getValues().forEach(r => { const srv = r[7] ? new Date(r[7]).getTime() : 0;
     if (srv > since) photos.push({id: r[0], fisId: r[1], item: Number(r[3]) - 1, caption: r[4], ts: Number(r[5]) || 0, driveId: r[8], deleted: r[9] === 'Sim', ord: Number(r[10]) || 0, srv}); });
@@ -151,14 +167,14 @@ function countPhotos_(fisId) {
 function pdfUp_(b, who) {
   const sh = sh_('FIS'), row = findRow_(sh, b.id);
   if (!row) throw new Error('Envie a ficha antes do PDF.');
-  const f = JSON.parse(sh.getRange(row, 29).getValue());
+  const f = readJson_(sh, row);
   const folder = folderFor_(f);
   const name = String(b.name || (f.num + '.pdf')).replace(/[\\/:*?"<>|]/g, '-');
   const prev = folder.getFiles();
   while (prev.hasNext()) { const x = prev.next(); if (x.getMimeType() === 'application/pdf' && x.getName().indexOf(f.num) === 0) x.setTrashed(true); }
   const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(String(b.data).split(',').pop()), 'application/pdf', name));
   f.pdfUrl = file.getUrl(); f.pdfAt = b.at || f.updated; f.srv = Date.now();
-  sh.getRange(row, 29).setValue(JSON.stringify(f));
+  writeJson_(sh, row, f);
   sh.getRange(row, 33, 1, 2).setValues([[f.pdfUrl, new Date()]]);
   log_(who, 'PDF salvo no Drive', f, name);
   return {ok: true, url: f.pdfUrl, srv: f.srv};
@@ -167,7 +183,7 @@ function photoUp_(p, who) {
   const ps = sh_('FOTOS'); if (findRow_(ps, p.id)) return photoMeta_(p, who);
   const fsh = sh_('FIS'), frow = findRow_(fsh, p.fisId);
   if (!frow) throw new Error('Envie a ficha antes das fotos.');
-  const f = JSON.parse(fsh.getRange(frow, 29).getValue());
+  const f = readJson_(fsh, frow);
   const blob = Utilities.newBlob(Utilities.base64Decode(p.data.split(',').pop()), 'image/jpeg', f.num + '_foto_' + p.id + '.jpg');
   const file = folderFor_(f).createFile(blob);
   ps.appendRow([p.id, p.fisId, f.num, p.item + 1, p.caption || '', p.ts || '', who, new Date(), file.getId(), '', p.ord || 0]);
