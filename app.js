@@ -1,5 +1,5 @@
 /* IPX FIS – app offline de Fichas de Inspeção de Serviço. by WGNR */
-const APP_VER = '3.3'; /* 3 = três obras · .1 = hora por coluna · .2 = PDF no aparelho e no Drive · .3 = link de acesso e correção do limite de 50 mil caracteres */
+const APP_VER = '3.4'; /* 3 = três obras · .1 = hora por coluna · .2 = PDF no aparelho e no Drive · .3 = link de acesso e correção do limite de 50 mil caracteres · .4 = fichas de material (FIM/FVM) */
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
@@ -17,6 +17,7 @@ const OB = id => OBRAS.find(o => o.id === id) || OBRAS[0];
 const obOf = f => f.ob || 'acesso';
 const tagOf = p => /metálica/i.test(p.nome) ? 'EM ' : '';
 const isMet = code => /FIS\.1[34]\b/.test(code);
+const isF = r => (formOf(r.code) || {}).kind === 'fvm';
 /* itens do PIT da obra que pedem este modelo */
 function pitItems(ob, code) {
   const s = code.replace('IPX-SGQ-FIS.', ''), out = [];
@@ -146,7 +147,7 @@ async function dash() {
   const months = {}; F.forEach(f => { const m = (f.inicio || '').slice(0, 7); if (m) months[m] = (months[m] || 0) + 1; });
   const mk = Object.keys(months).sort().slice(-6), maxM = Math.max(1, ...mk.map(k => months[k]));
   const stL = {ok: 'FIS concluída', wip: 'Só rascunho', no: 'Sem FIS', doc: 'Documental / ensaio'};
-  const pitRow = x => `<div class="pi ${x.st}"${x.f ? ` data-open="${x.f.id}" role="button" tabindex="0"` : ''}><b>${esc(x.it[0])}</b><span>${esc(x.it[1])}<small>${x.it[4].length ? 'FIS.' + x.it[4].join(' · FIS.') + ' · ' + x.n + ' ficha' + (x.n === 1 ? '' : 's') : 'Sem FIS: acompanhar no Painel do PIT'} · Impax ${esc(x.it[2])} / Vale ${esc(x.it[3])}</small></span><em>${stL[x.st]}</em></div>`;
+  const pitRow = x => `<div class="pi ${x.st}"${x.f ? ` data-open="${x.f.id}" role="button" tabindex="0"` : ''}><b>${esc(x.it[0])}</b><span>${esc(x.it[1])}<small>${x.it[4].length ? x.it[4].map(c => /^FVM/.test(c) ? c : 'FIS.' + c).join(' · ') + ' · ' + x.n + ' ficha' + (x.n === 1 ? '' : 's') : 'Sem FIS: acompanhar no Painel do PIT'} · Impax ${esc(x.it[2])} / Vale ${esc(x.it[3])}</small></span><em>${stL[x.st]}</em></div>`;
   const pitSec = CFG.ob ? covAll.find(x => x.o.id === CFG.ob).c.map(({p, items, tot, ok, doc}) => `
     <details class="pd" open><summary><b>${esc(p.doc)}</b> · ${esc(p.nome)} <small>${ok} de ${tot} itens com FIS concluída · ${doc} documentais/ensaios</small></summary>
     <div class="prog"><i style="width:${tot ? ok / tot * 100 : 0}%"></i></div>
@@ -231,6 +232,13 @@ async function nextNum(ob, code) {
 }
 async function create(code) {
   const f = formOf(code), ob = CFG.ob || 'acesso';
+  if (f.kind === 'fvm') {
+    const rec = {id: uid(), ob, code, kind: 'fvm', num: await nextNum(ob, code), obra: obDef(ob, 'obra'), ativo: f.title, local: '', pit: pitTxt(pitItems(ob, code)), inicio: today(), termino: '',
+      ncol: 0, cols: [], ct: [], ent: [], res: f.items.map(() => []), iobs: f.items.map(() => ''), obs: '',
+      sig: {prep: {nome: CFG.prep, data: '', img: ''}, eng: {nome: obDef(ob, 'eng'), data: '', img: ''}, fisc: {nome: obDef(ob, 'fisc'), data: '', img: ''}},
+      status: 'Rascunho', created: Date.now(), updated: Date.now(), createdBy: CFG.user, dirty: true};
+    R = rec; addEnt(); await put('fis', rec); syncSoon(); return edit(rec.id);
+  }
   const rec = {id: uid(), ob, code, num: await nextNum(ob, code), obra: obDef(ob, 'obra'), ativo: obDef(ob, 'ativo'), local: '', pit: pitTxt(pitItems(ob, code)), li: isMet(code) ? 'Fábrica' : '', fab: '', inicio: today(), termino: '',
     ncol: 1, cols: Array(NC).fill(''), ct: Array(NC).fill(''), res: f.items.map(() => Array(NC).fill('')), iobs: f.items.map(() => ''), obs: '',
     sig: {prep: {nome: CFG.prep, data: '', img: ''}, eng: {nome: obDef(ob, 'eng'), data: '', img: ''}, fisc: {nome: obDef(ob, 'fisc'), data: '', img: ''}},
@@ -250,19 +258,23 @@ async function edit(id) {
   <section class="sec"><h3><span>1</span> Identificação</h3>
     <div class="grid2">
       <label class="f">Obra do PIT<select id="eOb">${OBRAS.map(o => `<option value="${o.id}" ${obOf(R) === o.id ? 'selected' : ''}>${esc(o.nome)}</option>`).join('')}</select></label>
-      <label class="f">Obra (texto da FIS)<input type="text" data-k="obra" value="${esc(R.obra)}"></label>
-      <label class="f">Ativo / elemento<input type="text" data-k="ativo" value="${esc(R.ativo)}" placeholder="Ex.: Bueiro 8 – Est. 74+15,36"></label>
-      <label class="f">Local<input type="text" data-k="local" value="${esc(R.local)}" placeholder="Ex.: Est. 93 a 100 – camada 02"></label>
+      <label class="f">Obra (texto da ficha)<input type="text" data-k="obra" value="${esc(R.obra)}"></label>
+      <label class="f">${isF(R) ? 'Material' : 'Ativo / elemento'}<input type="text" data-k="ativo" value="${esc(R.ativo)}" placeholder="${isF(R) ? 'Ex.: Vergalhão CA-50' : 'Ex.: Bueiro 8 – Est. 74+15,36'}"></label>
+      <label class="f">${isF(R) ? 'Local de armazenamento / destino' : 'Local'}<input type="text" data-k="local" value="${esc(R.local)}" placeholder="${isF(R) ? 'Ex.: Pátio de aço – canteiro' : 'Ex.: Est. 93 a 100 – camada 02'}"></label>
       <label class="f">Item do PIT<input type="text" data-k="pit" value="${esc(R.pit)}" placeholder="Ex.: 5.3, 5.6 ou 5.1 a 5.7"></label>
       ${isMet(R.code) ? `<label class="f">Local da inspeção<select data-k="li">${['', 'Fábrica', 'Campo'].map(v => `<option ${R.li === v ? 'selected' : ''} value="${v}">${v || '—'}</option>`).join('')}</select></label>
       <label class="f">Fabricante (subfornecedor)<input type="text" data-k="fab" value="${esc(R.fab)}" placeholder="Nome do fabricante da estrutura"></label>` : ''}
-      <label class="f">Início<input type="date" data-k="inicio" value="${esc(R.inicio)}"></label>
-      <label class="f">Término<input type="date" data-k="termino" value="${esc(R.termino)}"></label>
+      ${isF(R) ? '' : `<label class="f">Início<input type="date" data-k="inicio" value="${esc(R.inicio)}"></label>
+      <label class="f">Término<input type="date" data-k="termino" value="${esc(R.termino)}"></label>`}
     </div>
-    <p class="hint">Modelo ${f.code} · Rev. ${f.rev} · ${f.data}. Nº da ficha: <b>${esc(R.num)}</b></p>
+    <p class="hint">${isF(R) ? `Ficha de inspeção de material ${f.code} (formato IPX-SGQ-FORM.03.3)` : `Modelo ${f.code} · Rev. ${f.rev} · ${f.data}`}. Nº da ficha: <b>${esc(R.num)}</b></p>
     <div id="pitBox"></div>
   </section>
-  <section class="sec"><h3><span>2</span> Colunas de inspeção</h3>
+  ${isF(R) ? `<section class="sec"><h3><span>2</span> Entregas recebidas</h3>
+    <p class="hint">Uma entrega por NF / carregamento. Marque cada verificação: A = Aprovado · R = Reprovado · N/A = Não se aplica · AR = Aprovado após reinspeção. Material reprovado: identificar com a placa "Material não conforme", segregar e devolver (IPX-SGQ-PO.03 – 4.2.3).</p>
+    <div id="ents"></div>
+    <button class="btn p" id="addEnt" style="margin-top:10px">+ Nova entrega</button>
+  </section>` : `<section class="sec"><h3><span>2</span> Colunas de inspeção</h3>
     <p class="hint">Cada coluna é uma inspeção com a sua hora (até ${NC}). Para inspecionar de novo em outro horário na mesma FIS, aumente "Quantas colunas" e marque a coluna seguinte. A hora entra sozinha ao marcar o primeiro item; ajuste se precisar.</p>
     <div class="row"><label class="f" style="width:150px">Quantas colunas<select id="ncol">${[1,2,3,4,5,6,7].map(n => `<option ${R.ncol === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
     <div class="grid2" id="cols" style="margin-top:8px"></div>
@@ -271,7 +283,7 @@ async function edit(id) {
     <div class="colbar" id="colbar"></div>
     <div class="row" style="margin:8px 0"><button class="btn s" id="allA">Marcar vazios como A</button><span class="hint">A = Aprovado · R = Reprovado · N/A = Não se aplica · AR = Aprovado após reinspeção</span></div>
     <div id="cks"></div>
-  </section>
+  </section>`}
   <section class="sec"><h3><span>4</span> Fotos</h3>
     <div class="row" style="margin-bottom:10px">
       <label class="btn p">📷 Tirar foto<input type="file" accept="image/*" capture="environment" id="cam" hidden></label>
@@ -302,8 +314,11 @@ async function edit(id) {
   view.querySelectorAll('[data-k]').forEach(e => e.addEventListener('input', () => { R[e.dataset.k] = e.value; save(); }));
   drawPitBox();
   $('#eOb').onchange = e => { const old = obOf(R); R.ob = e.target.value; if (!R.obra || R.obra === obDef(old, 'obra')) R.obra = obDef(R.ob, 'obra'); R.pit = pitTxt(pitItems(R.ob, R.code)); save(); edit(R.id); };
+  if (isF(R)) { $('#addEnt').onclick = () => { if (R.ent.length >= 15) return toast('Máximo de 15 entregas por ficha. Crie outra ficha (Duplicar).'); addEnt(); save(); drawEnts(); };
+  } else {
   $('#ncol').onchange = e => { R.ncol = +e.target.value; if (col >= R.ncol) col = 0; save(); drawCols(); drawBar(); drawCks(); };
   $('#allA').onclick = () => { R.res.forEach(r => { if (!r[col]) r[col] = 'A'; }); if (!R.ct) R.ct = Array(NC).fill(''); if (!R.ct[col]) { R.ct[col] = nowHM(); drawCols(); drawBar(); } save(); drawCks(); };
+  }
   $('#cam').onchange = e => addPhotos(e.target.files, e.target);
   $('#gal').onchange = e => addPhotos(e.target.files, e.target);
   $('#prt').onclick = () => printFis(R.id);
@@ -311,9 +326,10 @@ async function edit(id) {
   if ($('#pdfDr')) $('#pdfDr').onclick = async () => { R.pdfNow = true; await save(true); syncSoon(); toast(navigator.onLine ? 'Gerando o PDF e enviando ao Drive…' : 'Sem internet: o PDF vai para o Drive assim que conectar.'); drawPdfSt(); };
   drawPdfSt();
   $('#dup').onclick = dup; $('#delf').onclick = delFis;
-  drawCols(); drawBar(); drawCks(); drawPhotos(); drawSigs();
+  if (isF(R)) drawEnts(); else { drawCols(); drawBar(); drawCks(); }
+  drawPhotos(); drawSigs();
   if (RO()) { view.classList.add('ro'); view.querySelectorAll('input,select,textarea').forEach(e => e.disabled = true);
-    view.querySelectorAll('#allA,#dup,#delf,[data-sa],[data-sc],label.btn').forEach(e => e.remove()); } else view.classList.remove('ro');
+    view.querySelectorAll('#allA,#dup,#delf,#addEnt,[data-eall],[data-edel],[data-sa],[data-sc],label.btn').forEach(e => e.remove()); } else view.classList.remove('ro');
 }
 function drawPitBox() {
   const L = pitItems(obOf(R), R.code), keys = pitKeys(R.pit);
@@ -355,7 +371,10 @@ function drawCks() {
 }
 $('#view').addEventListener('click', e => {
   const s = e.target.closest('.seg [data-s]');
-  if (s) { const ck = s.closest('.ck'), i = +ck.dataset.i; R.res[i][col] = R.res[i][col] === s.dataset.s ? '' : s.dataset.s;
+  if (s) { const ck = s.closest('.ck'), i = +ck.dataset.i;
+    if (ck.dataset.e != null) { if (RO()) return; const j = +ck.dataset.e; R.res[i][j] = R.res[i][j] === s.dataset.s ? '' : s.dataset.s; save();
+      ck.querySelectorAll('[data-s]').forEach(b => { const on = R.res[i][j] === b.dataset.s; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); entChip(j); return; }
+    R.res[i][col] = R.res[i][col] === s.dataset.s ? '' : s.dataset.s;
     if (!R.ct) R.ct = Array(NC).fill(''); if (R.res[i][col] && !R.ct[col]) { R.ct[col] = nowHM(); const t = $('#cols') && $('#cols').querySelector(`[data-ct="${col}"]`); if (t) t.value = R.ct[col]; drawBar(); } save();
     ck.querySelectorAll('[data-s]').forEach(b => { const on = R.res[i][col] === b.dataset.s; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); return; }
   const o = e.target.closest('.seg [data-o]');
@@ -366,6 +385,37 @@ $('#view').addEventListener('input', e => {
   const i = +ck.closest('.ck').dataset.i; R.iobs[i] = e.target.value; save();
   ck.closest('.ck').querySelector('[data-o]').textContent = R.iobs[i] ? 'Obs. ✎' : '+ Obs.';
 });
+
+/* ---------- FVM: entregas ---------- */
+function syncCols() { R.ncol = R.ent.length; R.cols = R.ent.map(e => [fmtD(e.data), e.nf ? 'NF ' + e.nf : ''].filter(Boolean).join(' · ')); R.ct = R.ent.map(() => ''); }
+function addEnt() { const f = formOf(R.code); R.ent.push({data: today(), nf: '', forn: '', lote: '', esp: '', qtd: '', un: f.un || '', cert: '', st: '', obs: ''}); R.res.forEach(r => r.push('')); syncCols(); }
+const entAuto = (r, j) => { const v = r.res.map(x => x[j]); return v.some(x => x === 'R') ? 'REPROVADO' : v.some(x => !x) ? 'PENDENTE' : 'APROVADO'; };
+const entSt = (r, j) => r.ent[j].st || entAuto(r, j);
+const stCls = s => ({APROVADO: 'ok', PARCIAL: 'wip', REPROVADO: 'no', PENDENTE: 'pend'})[s] || 'pend';
+function entChip(j) { const el = view.querySelector(`.ent[data-e="${j}"] .est`); if (el) { const s = entSt(R, j); el.textContent = s; el.className = 'est ' + stCls(s); } }
+function drawEnts() {
+  const f = formOf(R.code), F2 = (j, k, lab, o = {}) => `<label class="f"${o.st ? ` style="${o.st}"` : ''}>${lab}<input type="${o.t || 'text'}" data-ef="${k}" value="${esc(R.ent[j][k])}"${o.ph ? ` placeholder="${esc(o.ph)}"` : ''}${o.im ? ` inputmode="${o.im}"` : ''}></label>`;
+  $('#ents').innerHTML = R.ent.length ? R.ent.map((e, j) => `<div class="ent" data-e="${j}">
+    <div class="eh"><b>Entrega ${j + 1}</b><span class="est ${stCls(entSt(R, j))}">${entSt(R, j)}</span>
+      <span style="flex:1"></span><button class="btn s" data-eall>Marcar vazios como A</button><button class="btn s d" data-edel>Remover</button></div>
+    <div class="grid2">${F2(j, 'data', 'Data do recebimento', {t: 'date'})}${F2(j, 'nf', 'Nota fiscal', {im: 'numeric'})}${F2(j, 'forn', 'Fornecedor')}${F2(j, 'lote', 'Lote / corrida / romaneio')}
+      ${F2(j, 'esp', 'Especificação', {ph: f.esp})}<div class="crow">${F2(j, 'qtd', 'Quantidade', {im: 'decimal', st: 'flex:1'})}${F2(j, 'un', 'Unid.', {st: 'width:80px'})}</div>
+      ${F2(j, 'cert', 'Certificado / laudo nº')}
+      <label class="f">Situação da entrega<select data-ef="st">${[['', 'Automática (pelas marcações)'], ['APROVADO', 'APROVADO'], ['PARCIAL', 'PARCIAL – parte recusada'], ['REPROVADO', 'REPROVADO']].map(([v, t]) => `<option value="${v}" ${e.st === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+    <div class="eck">${f.items.map((it, i) => { const v = R.res[i][j]; return `<div class="ck" data-i="${i}" data-e="${j}"><div class="q"><i>${i + 1}</i><span>${esc(it[0])}</span></div>
+      <div class="m">${esc(it[1])} · Critério: ${esc(it[2])}</div>
+      <div class="seg">${STS.map(s => `<button class="${s.replace('/', '')} ${v === s ? 'on' : ''}" data-s="${s}" aria-pressed="${v === s}">${s}</button>`).join('')}</div></div>`; }).join('')}</div>
+    ${F2(j, 'obs', 'Observação da entrega', {ph: 'Ex.: 3 tubos com quebra de bolsa devolvidos – NF de devolução 123'})}</div>`).join('')
+    : '<p class="hint">Nenhuma entrega ainda.</p>';
+  $('#ents').querySelectorAll('[data-ef]').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+    const j = +el.closest('.ent').dataset.e, k = el.dataset.ef; R.ent[j][k] = el.value; if (k === 'data' || k === 'nf') syncCols(); if (k === 'st') entChip(j); save(); }));
+  $('#ents').querySelectorAll('[data-eall]').forEach(b => b.onclick = () => { const j = +b.closest('.ent').dataset.e; R.res.forEach(r => { if (!r[j]) r[j] = 'A'; }); save(); drawEnts(); });
+  $('#ents').querySelectorAll('[data-edel]').forEach(b => b.onclick = () => { const j = +b.closest('.ent').dataset.e;
+    const m = modal(`<h3>Remover a entrega ${j + 1}?</h3><div class="row"><button class="btn d" id="yes">Remover</button><button class="btn" id="no">Cancelar</button></div>`);
+    m.querySelector('#no').onclick = closeModal;
+    m.querySelector('#yes').onclick = () => { R.ent.splice(j, 1); R.res.forEach(r => r.splice(j, 1)); syncCols(); save(); closeModal(); drawEnts(); }; });
+  if (RO()) $('#ents').querySelectorAll('input,select,button').forEach(e => e.disabled = true);
+}
 
 /* ---------- fotos ---------- */
 async function shrink(file) {
@@ -394,7 +444,7 @@ async function drawPhotos() {
   $('#photos').innerHTML = ps.length ? ps.map((p, k) => { let u = ''; if (p.blob) { u = URL.createObjectURL(p.blob); urls.push(u); }
     return `<div class="ph" data-p="${p.id}"><img src="${u}" alt="${p.blob ? 'Foto ' + (k + 1) : 'Baixando foto…'}" ${p.blob ? '' : 'data-need="1"'}><div class="pb">
       <input type="text" data-pc value="${esc(p.caption)}" placeholder="Legenda da foto ${k + 1}">
-      <select data-pi><option value="-1">Item: geral</option>${f.items.map((it, i) => `<option value="${i}" ${p.item === i ? 'selected' : ''}>Item ${i + 1}</option>`).join('')}</select>
+      <select data-pi><option value="-1">${isF(R) ? 'Entrega: geral' : 'Item: geral'}</option>${(isF(R) ? R.ent.map((e, i) => `Entrega ${i + 1}${e.nf ? ' – NF ' + e.nf : ''}`) : f.items.map((it, i) => `Item ${i + 1}`)).map((t, i) => `<option value="${i}" ${p.item === i ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       ${RO() ? '' : '<button class="x" data-px>Excluir foto</button>'}</div></div>`; }).join('') : '<p class="hint">Nenhuma foto ainda.</p>';
   for (const im of $('#photos').querySelectorAll('img[data-need]')) { const id = im.closest('.ph').dataset.p;
     fetchPhoto(id).then(b => { if (b && im.isConnected) { const u = URL.createObjectURL(b); urls.push(u); im.src = u; im.removeAttribute('data-need'); } }); }
@@ -417,8 +467,9 @@ $('#view').addEventListener('click', async e => {
 
 /* ---------- assinaturas ---------- */
 const SIG = [['prep', 'Responsável pelo preenchimento (Impax)'], ['eng', 'Engenheiro responsável (Impax)'], ['fisc', 'Fiscalização']];
+const sigLab = (r, k, t) => isF(r) && k === 'prep' ? 'Responsável pelo recebimento (Almoxarife / Qualidade)' : t;
 function drawSigs() {
-  $('#sigs').innerHTML = SIG.map(([k, t]) => { const s = R.sig[k];
+  $('#sigs').innerHTML = SIG.map(([k, t]) => { const s = R.sig[k]; t = sigLab(R, k, t);
     return `<div class="card" data-sg="${k}"><b style="font-size:14px">${t}</b>
       <label class="f" style="margin-top:6px">Nome<input type="text" data-sn value="${esc(s.nome)}"></label>
       <label class="f" style="margin-top:6px">Data<input type="date" data-sd value="${esc(s.data)}"></label>
@@ -431,7 +482,7 @@ function drawSigs() {
     const cl = c.querySelector('[data-sc]'); if (cl) cl.onclick = () => { R.sig[k].img = ''; save(); drawSigs(); }; });
 }
 function signPad(k) {
-  const m = modal(`<h3>${SIG.find(s => s[0] === k)[1]}</h3><p class="hint">Assine com o dedo dentro do quadro.</p><canvas class="pad" id="pad"></canvas>
+  const m = modal(`<h3>${sigLab(R, k, SIG.find(s => s[0] === k)[1])}</h3><p class="hint">Assine com o dedo dentro do quadro.</p><canvas class="pad" id="pad"></canvas>
     <div class="row" style="margin-top:10px"><button class="btn p" id="ok">Salvar assinatura</button><button class="btn" id="clr">Limpar</button><button class="btn" id="cn">Cancelar</button></div>`);
   const c = m.querySelector('#pad'), r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   c.width = r.width * dpr; c.height = r.height * dpr; const g = c.getContext('2d'); g.scale(dpr, dpr);
@@ -450,7 +501,10 @@ function signPad(k) {
 /* ---------- duplicar / excluir ---------- */
 async function dup() {
   const f = formOf(R.code), num = await nextNum(obOf(R), R.code);
-  const n = JSON.parse(JSON.stringify(R)); Object.assign(n, {id: uid(), ob: obOf(R), num, status: 'Rascunho', created: Date.now(), updated: Date.now(),
+  const n = JSON.parse(JSON.stringify(R));
+  if (isF(R)) { Object.assign(n, {id: uid(), ob: obOf(R), num, status: 'Rascunho', created: Date.now(), updated: Date.now(), ent: [], ncol: 0, cols: [], ct: [], res: f.items.map(() => []),
+      sig: {prep: {nome: R.sig.prep.nome, data: '', img: ''}, eng: {nome: R.sig.eng.nome, data: '', img: ''}, fisc: {nome: R.sig.fisc.nome, data: '', img: ''}}, pdfAt: 0, pdfUrl: '', dirty: true, createdBy: CFG.user});
+    await put('fis', n); syncSoon(); toast('Nova ficha do mesmo material (sem entregas, fotos e assinaturas).'); return edit(n.id); } Object.assign(n, {id: uid(), ob: obOf(R), num, status: 'Rascunho', created: Date.now(), updated: Date.now(),
     res: f.items.map(() => Array(NC).fill('')), iobs: f.items.map(() => ''), ct: Array(NC).fill(''), sig: {prep: {nome: R.sig.prep.nome, data: '', img: ''}, eng: {nome: R.sig.eng.nome, data: '', img: ''}, fisc: {nome: R.sig.fisc.nome, data: '', img: ''}}, inicio: today(), termino: '', dirty: true, createdBy: CFG.user});
   await put('fis', n); syncSoon(); toast('Ficha duplicada (sem marcações, fotos e assinaturas).'); edit(n.id);
 }
@@ -486,20 +540,46 @@ function drawPdfSt() {
 }
 
 /* ---------- impressão no layout oficial ---------- */
+const phLab = (r, f, p) => p.item < 0 ? '' : f.kind === 'fvm' ? (r.ent && r.ent[p.item] ? ' · Entrega ' + (p.item + 1) + (r.ent[p.item].nf ? ' – NF ' + r.ent[p.item].nf : '') : '')
+  : (f.items[p.item] ? ' · Item ' + (p.item + 1) + ' – ' + f.items[p.item][0] : '');
+function fvmPage(r, f, ps, head, sig) {
+  const n = f.items.length, rows = Math.max(10, r.ent.length);
+  const tr = Array.from({length: rows}, (_, j) => { const e = r.ent[j]; if (!e) return `<tr><td class="c">${j + 1}</td>${'<td></td>'.repeat(6)}${'<td class="st"></td>'.repeat(n)}<td></td><td></td><td></td></tr>`;
+    return `<tr><td class="c">${j + 1}</td><td class="c">${esc(fmtD(e.data))}</td><td class="c">${esc(e.nf)}</td><td>${esc(e.forn)}</td><td class="c">${esc(e.lote)}</td><td>${esc(e.esp)}</td><td class="c">${esc(e.qtd)} ${esc(e.un)}</td>
+      ${f.items.map((_, i) => `<td class="st">${esc(r.res[i][j] || '')}</td>`).join('')}<td class="c">${esc(e.cert)}</td><td class="c"><b>${esc(entSt(r, j))}</b></td><td class="ob">${esc(e.obs)}</td></tr>`; }).join('');
+  const cw = 3.4;
+  return `<section class="pg">${head}
+    <table><colgroup><col style="width:55%"><col></colgroup><tr><td><b>OBRA:</b> ${esc(r.obra)}</td><td><b>MATERIAL:</b> ${esc(r.ativo || f.title)}</td></tr>
+    <tr><td><b>LOCAL DE ARMAZENAMENTO / DESTINO:</b> ${esc(r.local)}</td><td><b>Nº:</b> ${esc(r.num)}${r.pit ? ' &nbsp;·&nbsp; <b>PIT:</b> ' + esc(r.pit) : ''}</td></tr>
+    <tr><td colspan="2">Preencher com: <b>N/A</b> – Não se aplica | <b>A</b> – Aprovado | <b>R</b> – Reprovado | <b>AR</b> - Aprovado após reinspeção &nbsp;·&nbsp; Situação: <b>APROVADO</b> · <b>PARCIAL</b> · <b>REPROVADO</b></td></tr></table>
+    <table class="fim"><colgroup><col style="width:3%"><col style="width:6.5%"><col style="width:6.5%"><col style="width:11%"><col style="width:8%"><col style="width:12%"><col style="width:7%">${('<col style="width:' + cw + '%">').repeat(n)}<col style="width:8%"><col style="width:8%"><col></colgroup>
+    <tr><th rowspan="2">ITEM</th><th rowspan="2">DATA</th><th rowspan="2">NF</th><th rowspan="2">FORNECEDOR</th><th rowspan="2">LOTE / CORRIDA</th><th rowspan="2">ESPECIFICAÇÃO</th><th rowspan="2">QTD.</th>
+      <th colspan="${n}">VERIFICAÇÕES (ver legenda)</th><th rowspan="2">CERTIFICADO / LAUDO</th><th rowspan="2">SITUAÇÃO</th><th rowspan="2">OBSERVAÇÃO</th></tr>
+    <tr>${f.items.map((_, i) => `<th>${i + 1}</th>`).join('')}</tr>${tr}</table>
+    <table class="fiml" style="margin-top:1.5mm"><colgroup><col style="width:4%"><col style="width:52%"><col style="width:18%"><col></colgroup>
+    <tr><th>Nº</th><th>VERIFICAÇÃO</th><th>MÉTODO</th><th>CRITÉRIO DE ACEITAÇÃO</th></tr>
+    ${f.items.map((it, i) => `<tr><td class="c">${i + 1}</td><td>${esc(it[0])}</td><td>${esc(it[1])}</td><td>${esc(it[2])}</td></tr>`).join('')}</table>
+    <div class="blk"><table style="margin-top:1.5mm"><tr><td style="height:7mm;vertical-align:top"><b>Observação:</b> ${esc(r.obs)}${ps.length ? ` <i>(Relatório fotográfico anexo: ${ps.length} foto${ps.length > 1 ? 's' : ''})</i>` : ''} &nbsp; Material reprovado: identificar, segregar e devolver (IPX-SGQ-PO.03 – 4.2.3).</td></tr></table>
+    <table class="sg" style="margin-top:1.5mm"><tr><th>RESPONSÁVEL PELO RECEBIMENTO (ALMOXARIFE / QUALIDADE)</th><th>ENGENHEIRO RESPONSÁVEL (IMPAX)</th><th>FISCALIZAÇÃO</th></tr>
+    <tr><td>${sig('prep')}</td><td>${sig('eng')}</td><td>${sig('fisc')}</td></tr>
+    <tr><td style="height:auto;text-align:left"><b>DATA:</b> ${esc(fmtD(r.sig.prep.data))}</td><td style="height:auto;text-align:left"><b>DATA:</b> ${esc(fmtD(r.sig.eng.data))}</td><td style="height:auto;text-align:left"><b>DATA:</b> ${esc(fmtD(r.sig.fisc.data))}</td></tr></table></div>
+    <div class="rf"><span>${esc(r.num)} · ${esc(r.ativo || f.title)}</span><span>Página 1</span></div></section>`;
+}
 async function printFis(id) {
   await save(true);
   const r = await get('fis', id), f = formOf(r.code); let ps = await photosOf(id);
   if (ps.some(p => !p.blob)) { toast('Baixando fotos da equipe…'); for (const p of ps) if (!p.blob) await fetchPhoto(p.id); ps = await photosOf(id); }
   const miss = ps.filter(p => !p.blob).length; if (miss) toast(miss + ' foto(s) não baixaram (sem internet). Saem em branco.');
   const pu = ps.map(p => p.blob ? URL.createObjectURL(p.blob) : '');
+  const fv = f.kind === 'fvm';
   const head = `<table class="hd"><colgroup><col style="width:22%"><col><col style="width:13%"></colgroup><tr>
-    <td class="c"><img src="logo.png" alt="IMPAX"></td><td class="tt">FICHA DE INSPEÇÃO DE SERVIÇO (FIS)<br>${esc(f.title)}</td>
-    <td class="cd">${f.code}<br>Rev. ${f.rev}<br>Data: ${f.data}</td></tr></table>`;
+    <td class="c"><img src="logo.png" alt="IMPAX"></td><td class="tt">${fv ? 'FICHA DE INSPEÇÃO DE MATERIAIS (FIM)' : 'FICHA DE INSPEÇÃO DE SERVIÇO (FIS)'}<br>${esc(f.title)}</td>
+    <td class="cd">${fv ? `IPX-SGQ-FORM.03.3<br>Rev. ${f.rev}<br>${f.code}` : `${f.code}<br>Rev. ${f.rev}<br>Data: ${f.data}`}</td></tr></table>`;
   const ncols = NC, cw = 5.3;
   const rowsHtml = f.items.map((it, i) => `<tr><td>${esc(it[0])}</td><td class="c">${esc(it[1])}</td><td class="c">${esc(it[2])}</td>
     ${Array.from({length: ncols}, (_, j) => `<td class="st">${esc(j < r.ncol ? r.res[i][j] : '')}</td>`).join('')}<td class="ob">${esc(r.iobs[i])}</td></tr>`).join('');
   const sig = k => { const s = r.sig[k]; return `${s.img ? `<img src="${s.img}" alt="">` : ''}${esc(s.nome)}`; };
-  const page1 = `<section class="pg">${head}
+  const page1 = fv ? fvmPage(r, f, ps, head, sig) : `<section class="pg">${head}
     <table><colgroup><col style="width:55%"><col></colgroup><tr><td><b>OBRA:</b> ${esc(r.obra)}</td><td><b>ATIVO:</b> ${esc(r.ativo)}${r.li ? ` &nbsp;·&nbsp; <b>Inspeção em:</b> ${esc(r.li)}${r.fab ? ' – ' + esc(r.fab) : ''}` : ''}</td></tr>
     <tr><td colspan="2">Preencher com: <b>N/A</b> – Não se aplica | <b>A</b> – Aprovado | <b>R</b> – Reprovado | <b>AR</b> - Aprovado após reinspeção &nbsp;&nbsp;·&nbsp;&nbsp; <b>Nº:</b> ${esc(r.num)}${r.pit ? ' &nbsp;·&nbsp; <b>PIT:</b> ' + esc(r.pit) : ''}</td></tr></table>
     <table><colgroup><col style="width:28%"><col style="width:9.5%"><col style="width:6.5%">${Array.from({length: ncols}, () => `<col style="width:${cw}%">`).join('')}<col></colgroup>
@@ -517,9 +597,9 @@ async function printFis(id) {
   for (let k = 0; k < ps.length; k += 4) {
     const grp = ps.slice(k, k + 4);
     pages += `<section class="pg">${head}
-      <table><tr><td><b>RELATÓRIO FOTOGRÁFICO</b> · FIS nº ${esc(r.num)} · ${esc(r.ativo)} · ${esc(r.local)}</td></tr></table>
+      <table><tr><td><b>RELATÓRIO FOTOGRÁFICO</b> · ${fv ? 'FIM' : 'FIS'} nº ${esc(r.num)} · ${esc(r.ativo)} · ${esc(r.local)}</td></tr></table>
       <div class="ph2">${grp.map((p, j) => { const n = k + j + 1, d = new Date(p.ts);
-        return `<figure><img src="${pu[k + j]}" alt=""><figcaption><b>Foto ${n}</b>${p.item >= 0 ? ' · Item ' + (p.item + 1) + ' – ' + esc(f.items[p.item][0]) : ''}${p.caption ? '<br>' + esc(p.caption) : ''}<br>${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})}</figcaption></figure>`; }).join('')}</div>
+        return `<figure><img src="${pu[k + j]}" alt=""><figcaption><b>Foto ${n}</b>${esc(phLab(r, f, p))}${p.caption ? '<br>' + esc(p.caption) : ''}<br>${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})}</figcaption></figure>`; }).join('')}</div>
       <div class="rf"><span>${esc(r.num)} · ${esc(r.local)}</span><span>Página ${2 + k / 4}</span></div></section>`;
   }
   const P = $('#print'); P.innerHTML = page1 + pages;

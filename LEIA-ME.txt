@@ -46,3 +46,15 @@ IMPORTANTE:
   Quem abre o link já entra com endereço e chave preenchidos: só põe o nome e toca "Conectar e sincronizar".
   Também dá para colar o link no campo "Link de acesso".
 - Google: cole o novo Code.gs, execute "setup" e publique Nova versão da implantação (mesmo endereço /exec).
+
+=== v3.4 – Fichas de material (FIM / FVM) ===
+- Novo grupo "Recebimento de materiais (FVM)" ao criar ficha: 11 modelos no formato da FIM da Impax (IPX-SGQ-FORM.03.3, procedimento IPX-SGQ-PO.03).
+  FVM.01 Aço · 02 Cimento · 03 Agregados · 04 Aditivos · 05 Tubos de concreto · 06 Chapas e perfis · 07 Parafusos · 08 Consumíveis de soldagem
+  · 09 Tintas · 10 Placas e defensas · 11 Materiais em geral.
+- Cada ficha é de um material; cada "Entrega" é um recebimento (data, NF, fornecedor, lote/corrida, especificação, quantidade, certificado)
+  com as verificações A / R / N/A / AR. Situação automática (APROVADO / REPROVADO / PENDENTE) ou manual (PARCIAL).
+- Até 15 entregas por ficha; depois use "Duplicar" para abrir a próxima folha do mesmo material.
+- Os itens do PIT que pedem recebimento de material (ex.: 7.5 "FVM do aço", 6.1, 8.x/9.x cimento-agregados-aditivos, 10.1, 12.1, estrutura metálica 2.1/5.1/3.3/4.9)
+  agora aparecem na cobertura do PIT do Painel.
+- Impressão e PDF no layout da FIM: tabela de entregas + legenda das verificações + assinaturas (recebimento, engenharia, fiscalização).
+- GitHub: suba também o arquivo novo fvm.js.

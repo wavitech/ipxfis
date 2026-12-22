@@ -156,3 +156,17 @@ main{padding-bottom:16px}
 .bar .bt{flex:1 1 auto;min-width:0}
 .bar .bt b,.bar .bt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wg{flex:0 0 auto}
+/* v3.4 – FVM / FIM */
+.ent{border:1px solid var(--line);border-left:4px solid var(--red);border-radius:8px;padding:10px 12px;margin-bottom:12px;background:#fff}
+.eh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.eh b{font-size:15px}
+.est{font-size:12px;font-weight:700;padding:3px 9px;border-radius:12px;white-space:nowrap}
+.est.ok{background:var(--okb);color:var(--ok)}.est.no{background:var(--nob);color:var(--no)}
+.est.wip{background:#fff2cc;color:#7f6000}.est.pend{background:var(--nab);color:var(--na)}
+.eck{margin:10px 0 8px}
+.eck .ck{padding:8px 0}
+@media print{
+  #print table.fim th{font-size:6.5pt;padding:1mm .6mm}
+  #print table.fim td{font-size:7pt;height:5.6mm;padding:.4mm .8mm}
+  #print table.fiml th,#print table.fiml td{font-size:7pt;padding:.5mm 1mm}
+}
